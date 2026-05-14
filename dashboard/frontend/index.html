@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>IRIS — Threat Intelligence Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg: #0d1117; --surface: #161b22; --border: #21262d; --accent: #00b4d8; --red: #ff4444; --yellow: #ffd166; --green: #06d6a0; --text: #c9d1d9; --muted: #8b949e; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Courier New', monospace; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 32px; display: flex; align-items: center; gap: 16px; }
+    header h1 { color: var(--accent); font-size: 1.5rem; letter-spacing: 4px; }
+    header span { color: var(--muted); font-size: 0.8rem; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 24px 32px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+    .card h3 { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+    .card .value { font-size: 2rem; font-weight: bold; color: var(--accent); }
+    .section { padding: 0 32px 24px; }
+    .section h2 { color: var(--accent); font-size: 0.9rem; letter-spacing: 2px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th { color: var(--muted); text-align: left; padding: 8px 12px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; }
+    .badge.high { background: rgba(255,68,68,0.2); color: var(--red); }
+    .badge.medium { background: rgba(255,209,102,0.2); color: var(--yellow); }
+    .badge.clean { background: rgba(6,214,160,0.2); color: var(--green); }
+    .badge.ok { background: rgba(6,214,160,0.2); color: var(--green); }
+    .badge.error { background: rgba(255,68,68,0.2); color: var(--red); }
+    .ack-btn { background: none; border: 1px solid var(--muted); color: var(--muted); padding: 3px 10px; border-radius: 4px; cursor: pointer; font-size: 0.75rem; }
+    .ack-btn:hover { border-color: var(--accent); color: var(--accent); }
+    #refresh-btn { margin-left: auto; background: var(--accent); color: var(--bg); border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; font-family: inherit; font-size: 0.85rem; letter-spacing: 1px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>I R I S</h1>
+    <span>Threat Intelligence Correlator & Alert Engine</span>
+    <button id="refresh-btn" onclick="loadAll()">⟳ REFRESH</button>
+  </header>
+
+  <div class="grid">
+    <div class="card"><h3>Indicators</h3><div class="value" id="stat-indicators">—</div></div>
+    <div class="card"><h3>Alerts</h3><div class="value" id="stat-alerts">—</div></div>
+    <div class="card"><h3>Unacknowledged</h3><div class="value" id="stat-unacked" style="color:var(--red)">—</div></div>
+    <div class="card"><h3>Correlations</h3><div class="value" id="stat-correlations">—</div></div>
+  </div>
+
+  <div class="section">
+    <h2>FEED STATUS</h2>
+    <table><thead><tr><th>Feed</th><th>Status</th><th>Last Checked</th><th>Results</th><th>Error</th></tr></thead>
+    <tbody id="feed-table"></tbody></table>
+  </div>
+
+  <div class="section">
+    <h2>RECENT ALERTS</h2>
+    <table><thead><tr><th>Time</th><th>Type</th><th>Message</th><th>Sources</th><th>Action</th></tr></thead>
+    <tbody id="alert-table"></tbody></table>
+  </div>
+
+  <div class="section">
+    <h2>CORRELATIONS</h2>
+    <table><thead><tr><th>Indicator 1</th><th>Indicator 2</th><th>Type</th><th>Strength</th><th>Detected</th></tr></thead>
+    <tbody id="corr-table"></tbody></table>
+  </div>
+
+  <div class="section">
+    <h2>INDICATORS</h2>
+    <table><thead><tr><th>Type</th><th>Value</th><th>Confidence</th><th>Sources</th><th>Tags</th><th>Last Seen</th></tr></thead>
+    <tbody id="ind-table"></tbody></table>
+  </div>
+
+  <script>
+    const API = "http://localhost:8080/api";
+
+    function badge(status) {
+      const cls = status === 'ok' ? 'ok' : status === 'error' ? 'error' : 'medium';
+      return `<span class="badge ${cls}">${status.toUpperCase()}</span>`;
+    }
+
+    function riskBadge(conf) {
+      if (conf >= 75) return `<span class="badge high">${conf.toFixed(1)}%</span>`;
+      if (conf >= 40) return `<span class="badge medium">${conf.toFixed(1)}%</span>`;
+      return `<span class="badge clean">${conf.toFixed(1)}%</span>`;
+    }
+
+    async function loadStats() {
+      const r = await fetch(`${API}/stats`).then(r => r.json()).catch(() => ({}));
+      document.getElementById("stat-indicators").textContent = r.indicators ?? "—";
+      document.getElementById("stat-alerts").textContent = r.alerts ?? "—";
+      document.getElementById("stat-unacked").textContent = r.unacknowledged_alerts ?? "—";
+      document.getElementById("stat-correlations").textContent = r.correlations ?? "—";
+    }
+
+    async function loadFeeds() {
+      const feeds = await fetch(`${API}/feeds/status`).then(r => r.json()).catch(() => []);
+      document.getElementById("feed-table").innerHTML = feeds.map(f => `
+        <tr>
+          <td>${f.name}</td>
+          <td>${badge(f.status || 'unknown')}</td>
+          <td>${f.last_checked ? new Date(f.last_checked).toLocaleString() : "Never"}</td>
+          <td>${f.results_count ?? 0}</td>
+          <td style="color:var(--red);font-size:0.75rem">${f.error || ""}</td>
+        </tr>`).join("") || '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px">No feed data yet. Run a scan first.</td></tr>';
+    }
+
+    async function loadAlerts() {
+      const alerts = await fetch(`${API}/alerts`).then(r => r.json()).catch(() => []);
+      document.getElementById("alert-table").innerHTML = alerts.map(a => `
+        <tr>
+          <td style="color:var(--muted);font-size:0.75rem">${new Date(a.created_at).toLocaleString()}</td>
+          <td>${badge(a.type || 'alert')}</td>
+          <td>${a.message || ""}</td>
+          <td style="font-size:0.75rem">${(a.sources||[]).join(", ")}</td>
+          <td>${a.acknowledged ? '<span style="color:var(--muted)">ACK</span>' : `<button class="ack-btn" onclick="ackAlert(${a.id})">ACK</button>`}</td>
+        </tr>`).join("") || '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px">No alerts.</td></tr>';
+    }
+
+    async function ackAlert(id) {
+      await fetch(`${API}/alerts/${id}/ack`, { method: "POST" });
+      loadAlerts();
+    }
+
+    async function loadCorrelations() {
+      const corrs = await fetch(`${API}/correlations`).then(r => r.json()).catch(() => []);
+      document.getElementById("corr-table").innerHTML = corrs.map(c => `
+        <tr>
+          <td>${c.indicator1}</td>
+          <td>${c.indicator2}</td>
+          <td><span class="badge medium">${c.type}</span></td>
+          <td>${(c.strength * 100).toFixed(0)}%</td>
+          <td style="color:var(--muted);font-size:0.75rem">${new Date(c.created_at).toLocaleString()}</td>
+        </tr>`).join("") || '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:24px">No correlations.</td></tr>';
+    }
+
+    async function loadIndicators() {
+      const inds = await fetch(`${API}/indicators`).then(r => r.json()).catch(() => []);
+      document.getElementById("ind-table").innerHTML = inds.map(i => `
+        <tr>
+          <td><span class="badge medium">${i.type}</span></td>
+          <td style="font-family:monospace">${i.value}</td>
+          <td>${riskBadge(i.confidence || 0)}</td>
+          <td style="font-size:0.75rem">${(i.sources||[]).join(", ")}</td>
+          <td style="font-size:0.75rem;color:var(--muted)">${(i.tags||[]).slice(0,4).join(", ")}</td>
+          <td style="color:var(--muted);font-size:0.75rem">${new Date(i.last_seen).toLocaleString()}</td>
+        </tr>`).join("") || '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">No indicators scanned yet.</td></tr>';
+    }
+
+    function loadAll() {
+      loadStats();
+      loadFeeds();
+      loadAlerts();
+      loadCorrelations();
+      loadIndicators();
+    }
+
+    loadAll();
+    setInterval(loadAll, 30000);
+  </script>
+</body>
+</html>

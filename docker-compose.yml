@@ -1,0 +1,33 @@
+version: "3.9"
+
+services:
+  iris-cli:
+    build: .
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./iris.db:/app/iris.db
+    environment:
+      - IRIS_VT_API_KEY=${IRIS_VT_API_KEY}
+      - IRIS_SHODAN_API_KEY=${IRIS_SHODAN_API_KEY}
+      - IRIS_ABUSEIPDB_API_KEY=${IRIS_ABUSEIPDB_API_KEY}
+      - IRIS_CENSYS_API_ID=${IRIS_CENSYS_API_ID}
+      - IRIS_CENSYS_API_SECRET=${IRIS_CENSYS_API_SECRET}
+      - IRIS_SLACK_WEBHOOK=${IRIS_SLACK_WEBHOOK}
+      - IRIS_DISCORD_WEBHOOK=${IRIS_DISCORD_WEBHOOK}
+    profiles: ["cli"]
+
+  iris-dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["python", "dashboard/backend/app.py", "--port", "8080"]
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config.yaml:/app/config.yaml
+      - ./iris.db:/app/iris.db
+    environment:
+      - IRIS_VT_API_KEY=${IRIS_VT_API_KEY}
+      - IRIS_SHODAN_API_KEY=${IRIS_SHODAN_API_KEY}
+      - IRIS_ABUSEIPDB_API_KEY=${IRIS_ABUSEIPDB_API_KEY}
+    profiles: ["dashboard"]

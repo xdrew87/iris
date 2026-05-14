@@ -1,0 +1,60 @@
+database:
+  type: sqlite            # sqlite or postgresql
+  sqlite_path: iris.db
+  postgresql_url: ""      # Set via IRIS_DB_URL env var
+
+feeds:
+  virustotal:
+    enabled: true
+    api_key: ""           # Set via IRIS_VT_API_KEY
+    rate_limit: 4
+  shodan:
+    enabled: true
+    api_key: ""           # Set via IRIS_SHODAN_API_KEY
+    rate_limit: 1
+  abuseipdb:
+    enabled: true
+    api_key: ""           # Set via IRIS_ABUSEIPDB_API_KEY
+    rate_limit: 60
+  urlhaus:
+    enabled: true
+    rate_limit: 30
+  abusech:
+    enabled: true
+    rate_limit: 10
+  phishtank:
+    enabled: true
+    api_key: ""           # Optional — Set via IRIS_PHISHTANK_API_KEY
+    rate_limit: 20
+  tor:
+    enabled: true
+    rate_limit: 1
+  censys:
+    enabled: false
+    api_id: ""            # Set via IRIS_CENSYS_API_ID
+    api_secret: ""        # Set via IRIS_CENSYS_API_SECRET
+    rate_limit: 1
+
+alerting:
+  email:
+    enabled: false
+    smtp_host: ""
+    smtp_port: 587
+    username: ""
+    password: ""          # Set via IRIS_SMTP_PASSWORD
+    from_addr: ""
+    to_addrs: []
+  slack:
+    enabled: false
+    webhook_url: ""       # Set via IRIS_SLACK_WEBHOOK
+  discord:
+    enabled: false
+    webhook_url: ""       # Set via IRIS_DISCORD_WEBHOOK
+  syslog:
+    enabled: false
+    host: "localhost"
+    port: 514
+
+monitoring:
+  interval: 3600          # seconds between checks
+  confidence_threshold: 50
